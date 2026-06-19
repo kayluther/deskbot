@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edu-Pi Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        :root { --primary: #4F46E5; --primary-hover: #4338CA; --success: #10B981; --danger: #EF4444; --bg: #F3F4F6; }
+        body { font-family: 'Poppins', sans-serif; background: var(--bg); color: #1F2937; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 600px; }
+        h1, p { text-align: center; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); padding: 20px; margin-bottom: 20px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 0.9rem; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; margin-bottom: 15px; box-sizing: border-box; }
+        button { border: none; border-radius: 8px; padding: 12px; font-family: inherit; font-weight: 600; color: white; cursor: pointer; width: 100%; margin-bottom: 10px; }
+        .btn-primary { background: var(--primary); }
+        .btn-hardware { background: #F59E0B; } /* Orange */
+        .btn-play { background: var(--success); width: auto; flex: 1; margin: 0; }
+        .btn-delete { background: var(--danger); width: auto; margin: 0; }
+        .task-header { display: flex; justify-content: space-between; font-weight: 600; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px; }
+        .action-buttons { display: flex; gap: 10px; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🎓 Edu-Pi Dashboard</h1>
+        <p>Manage lessons, reminders, and hardware triggers</p>
+
+        <!-- HARDWARE TRIGGER CARD -->
+        <div class="card" style="border-left: 5px solid #F59E0B;">
+            <h3>🔔 Hardware Audio Test</h3>
+            <p style="text-align: left; font-size: 0.9rem; color: #666;">This triggers the specific .ogg URL on your Pi.</p>
+            <button class="btn-hardware" onclick="triggerHardware()">▶ Play Hardware Trigger Now</button>
+        </div>
+
+        <!-- ADD TASK CARD -->
+        <div class="card" style="border-left: 5px solid #4F46E5;">
+            <h3>➕ Add Educational Task</h3>
+            <div style="display: flex; gap: 10px;">
+                <div style="flex: 1;">
+                    <label>Type</label>
+                    <select id="type">
+                        <option value="Alarm">⏰ Alarm</option>
+                        <option value="Reminder">🔔 Reminder</option>
+                        <option value="Lesson">📚 Lesson</option>
+                    </select>
+                </div>
+                <div style="flex: 1;">
+                    <label>Time</label>
+                    <input type="time" id="time" required>
+                </div>
+            </div>
+            <label>Message / Lesson Content</label>
+            <textarea id="content" placeholder="Type what the Pi should say..." rows="3"></textarea>
+            <button class="btn-primary" onclick="addTask()">Save Task to Schedule</button>
+        </div>
+
+        <!-- TASK LIST -->
+        <h2>🗓️ Scheduled Tasks</h2>
+        <div id="taskList"></div>
+    </div>
+
+    <script>
+        // REPLACE WITH YOUR ACTUAL FIREBASE CONFIG
+    const firebaseConfig = {
+  apiKey: "AIzaSyDZcuWrmqJ3BWSQ9vRzjaMjmekXeNREyis",
+  authDomain: "edupi-system.firebaseapp.com",
+  databaseURL: "https://edupi-system-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "edupi-system",
+  storageBucket: "edupi-system.firebasestorage.app",
+  messagingSenderId: "348658982209",
+  appId: "1:348658982209:web:0b2227da94ab9ca09715c0",
+  measurementId: "G-P9CVP0SRXJ"
+};
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // 1. Hardware Trigger Logic
+        function triggerHardware() {
+            db.ref('hardware_trigger').update({
+                action_type: "PLAY",
+                processed: false,
+                audio_url: "https://actions.google.com/sounds/v1/alarms/digital_watch_alarm_long.ogg"
+            });
+            alert("Hardware Trigger Sent!");
+        }
+
+        // 2. Educational Task Logic
+        function addTask() {
+            const type = document.getElementById('type').value;
+            const time = document.getElementById('time').value;
+            const content = document.getElementById('content').value;
+
+            if(!time || !content) { alert("Please set time and content!"); return; }
+
+            db.ref('tasks').push({ type: type, time: time, content: content, triggerNow: false });
+            document.getElementById('content').value = ""; 
+        }
+
+        // 3. Display Tasks
+        db.ref('tasks').on('value', (snapshot) => {
+            const taskList = document.getElementById('taskList');
+            taskList.innerHTML = ""; 
+            if (!snapshot.exists()) { taskList.innerHTML = '<p>No tasks scheduled.</p>'; return; }
+            
+            snapshot.forEach((child) => {
+                const data = child.val();
+                taskList.innerHTML += `
+                    <div class="card">
+                        <div class="task-header"><span>${data.type}</span><span>${data.time}</span></div>
+                        <div>"${data.content}"</div>
+                        <div class="action-buttons">
+                            <button class="btn-play" onclick="playTask('${child.key}')">▶ Play Now</button>
+                            <button class="btn-delete" onclick="deleteTask('${child.key}')">🗑️ Delete</button>
+                        </div>
+                    </div>
+                `;
+            });
+        });
+
+        function playTask(id) { db.ref('tasks/' + id).update({ triggerNow: true }); }
+        function deleteTask(id) { db.ref('tasks/' + id).remove(); }
+    </script>
+</body>
+</html>
